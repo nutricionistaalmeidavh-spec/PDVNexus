@@ -24,6 +24,13 @@ export function parsePdvOpeningAmount(raw: string): number {
   return parseCount(raw, "troco inicial");
 }
 
+/** Sangria aceita vírgula (50,5) ou ponto (50.5), como a abertura e a conferência. */
+export function parsePdvWithdrawalAmount(raw: string): number {
+  const value = parseCount(raw, "valor da sangria");
+  if (value <= 0) throw new Error("Informe um valor de sangria maior que zero.");
+  return value;
+}
+
 export function buildPdvCashCount(input: PdvCashCountDraft): Record<string, number> {
   return {
     "A VISTA": parseCount(input.cash, "dinheiro contado"),

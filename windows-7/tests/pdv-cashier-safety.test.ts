@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePdvOpeningAmount, buildPdvCashCount, shouldHandlePdvHotkey, authorizePdvCashManager } from "../apps/pdv-demo/src/cashierSafety";
+import { parsePdvOpeningAmount, parsePdvWithdrawalAmount, buildPdvCashCount, shouldHandlePdvHotkey, authorizePdvCashManager } from "../apps/pdv-demo/src/cashierSafety";
 
 test("fechamento: dinheiro, PIX, crédito e débito são conferidos individualmente", () => {
   assert.deepEqual(buildPdvCashCount({cash:"100,50",pix:"20",credit:"135.75",debit:"60"}), {
@@ -60,4 +60,14 @@ test("abertura do caixa usa troco informado em pt-BR, sem aceitar valor negativo
   assert.throws(() => parsePdvOpeningAmount("-1"), /troco|inicial|inválid/i);
   assert.throws(() => parsePdvOpeningAmount("texto"), /troco|inicial|inválid/i);
   assert.throws(() => parsePdvOpeningAmount(""), /troco|inicial|informe/i);
+});
+
+test("sangria aceita vírgula e ponto e rejeita zero, negativo e texto", () => {
+  assert.equal(parsePdvWithdrawalAmount("50,5"), 50.5);
+  assert.equal(parsePdvWithdrawalAmount("50.5"), 50.5);
+  assert.equal(parsePdvWithdrawalAmount("1.000,50"), 1000.5);
+  assert.throws(() => parsePdvWithdrawalAmount("0"), /maior que zero/);
+  assert.throws(() => parsePdvWithdrawalAmount("-5"), /valor/i);
+  assert.throws(() => parsePdvWithdrawalAmount(""), /Preencha/);
+  assert.throws(() => parsePdvWithdrawalAmount("abc"), /valor/i);
 });
