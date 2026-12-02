@@ -321,6 +321,82 @@ function saveAppStoreSnapshot(storeKey, snapshotJson) {
   return { updatedAt };
 }
 
+// --- Saneamento de backups aninhados (hotfix 2.0.9) ---
+// Até a 2.0.7, cada backup automático gravava o snapshot inteiro INCLUINDO os
+// backups anteriores (string JSON escapada dentro de string JSON). O tamanho
+// cresce exponencialmente a cada venda e, ao passar de algumas centenas de MB,
+// o renderer morre por memória ao carregar/salvar: tela preta "do nada".
+// A 2.0.8 parou de criar novos aninhados, mas os já gravados continuam no banco.
+// Aqui removemos o aninhamento na leitura e na gravação, no processo principal,
+// antes de qualquer dado chegar ao renderer.
+const PDV_MAX_BACKUP_SNAPSHOT_CHARS = 16 * 1024 * 1024;
+const PDV_MAX_EMBEDDED_BACKUPS = 30;
+
+function stripNestedPdvBackup(snapshotJson) {
+  if (typeof snapshotJson !== "string" || !snapshotJson.trim()) return null;
+  if (snapshotJson.length > PDV_MAX_BACKUP_SNAPSHOT_CHARS) return null;
+  if (!snapshotJson.includes("\"autoBackups\"")) return snapshotJson;
+  try {
+    const inner = JSON.parse(snapshotJson);
+    if (!inner || typeof inner !== "object") return null;
+    const ext = inner.extensions;
+    if (!ext || typeof ext !== "object" || !Array.isArray(ext.autoBackups) || ext.autoBackups.length === 0) return snapshotJson;
+    return JSON.stringify({ ...inner, extensions: { ...ext, autoBackups: [] } });
+  } catch {
+    return null;
+  }
+}
+
+function sanitizePdvAutoBackups(extensions) {
+  if (!extensions || typeof extensions !== "object" || !Array.isArray(extensions.autoBackups)) {
+    return { extensions, changed: false, dropped: 0 };
+  }
+  let changed = false;
+  let dropped = 0;
+  const cleaned = [];
+  for (const backup of extensions.autoBackups) {
+    if (cleaned.length >= PDV_MAX_EMBEDDED_BACKUPS) { dropped++; changed = true; continue; }
+    const snapshotJson = stripNestedPdvBackup(backup?.snapshotJson);
+    if (snapshotJson === null) { dropped++; changed = true; continue; }
+    if (snapshotJson !== backup.snapshotJson) changed = true;
+    cleaned.push({ ...backup, snapshotJson });
+  }
+  return { extensions: changed ? { ...extensions, autoBackups: cleaned } : extensions, changed, dropped };
+}
+
+function sanitizePdvStateBackups(state) {
+  if (!state || typeof state !== "object" || !state.extensions || typeof state.extensions !== "object") {
+    return { state, changed: false, dropped: 0 };
+  }
+  const result = sanitizePdvAutoBackups(state.extensions);
+  return { state: result.changed ? { ...state, extensions: result.extensions } : state, changed: result.changed, dropped: result.dropped };
+}
+// --- fim do saneamento ---
+
+const PDV_OVERSIZED_ROW_CHARS = 48 * 1024 * 1024;
+
+function shrinkOversizedPdvBackupRows(db, key) {
+  const ext = db.prepare("SELECT length(payload_json) AS size FROM pdv_settings WHERE store_key = ? AND setting_name = 'extensions'").get(key);
+  const mirror = db.prepare("SELECT length(snapshot_json) AS size FROM pdv_store WHERE store_key = ?").get(key);
+  const extSize = Number(ext?.size ?? 0);
+  const mirrorSize = Number(mirror?.size ?? 0);
+  if (extSize <= PDV_OVERSIZED_ROW_CHARS && mirrorSize <= PDV_OVERSIZED_ROW_CHARS) return false;
+  // Feito no próprio SQLite: a linha pode ser grande demais para virar string no V8.
+  // Só a lista de backups embutidos é zerada; vendas, produtos e estoque vivem em tabelas próprias
+  // e os backups em arquivo (pasta de backups) continuam intactos.
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.prepare("UPDATE pdv_settings SET payload_json = json_set(payload_json, '$.autoBackups', json('[]')) WHERE store_key = ? AND setting_name = 'extensions' AND json_valid(payload_json)").run(key);
+    db.prepare("UPDATE pdv_store SET snapshot_json = json_set(snapshot_json, '$.extensions.autoBackups', json('[]')) WHERE store_key = ? AND json_valid(snapshot_json)").run(key);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  appendPdvSqliteLog("load.backups.shrunk", `store=${key}; extensionsChars=${extSize}; mirrorChars=${mirrorSize}`);
+  return true;
+}
+
 function loadPdvStoreSnapshot(storeKey) {
   const startedAt = Date.now();
   const startCpu = process.cpuUsage();
@@ -332,8 +408,12 @@ function loadPdvStoreSnapshot(storeKey) {
     appendPdvSqliteLog("load.migration.start", `store=${key}`);
     migrateLegacyPdvSnapshotIfNeeded(db, key);
     appendPdvSqliteLog("load.migration.done", `store=${key}`);
+    shrinkOversizedPdvBackupRows(db, key);
     appendPdvSqliteLog("load.read.start", `store=${key}`);
-    const state = readPdvStateFromTables(db, key);
+    const rawState = readPdvStateFromTables(db, key);
+    const sanitized = sanitizePdvStateBackups(rawState);
+    const state = sanitized.state;
+    if (sanitized.changed) appendPdvSqliteLog("load.backups.sanitized", `store=${key}; dropped=${sanitized.dropped}`);
     appendPdvSqliteLog("load.read.done", `store=${key}; found=${Boolean(state)}`);
     if (!state) {
       appendPdvSqliteLog("load.done", `store=${key}; empty=true; ms=${Date.now() - startedAt}; ${describePdvOperationResources(startCpu, startHeap)}`);
@@ -372,6 +452,7 @@ function savePdvStoreSnapshot(storeKey, snapshotJson, expectedRevision) {
   } catch {
     throw new Error("Snapshot do PDV inválido; os dados não foram gravados.");
   }
+  state = sanitizePdvStateBackups(state).state;
   try {
     writePdvStateToTables(db, key, state, updatedAt, expectedRevision);
     appendPdvSqliteLog("save.done", `store=${key}; ms=${Date.now() - startedAt}; ${describePdvOperationResources(startCpu, startHeap)}`);

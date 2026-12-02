@@ -233,7 +233,7 @@ jobs:
             --repo "$REPO" \
             --target "$SHA" \
             --title "PDV Nexus ${VERSION}" \
-            --notes "PDV Nexus ${VERSION}: hotfix do caixa, fila de reconciliação serializada, revisão FEFO protegida e tratamento não bloqueante das falhas de consulta do atualizador. Preserva dados e canais legados." \
+            --notes "PDV Nexus ${VERSION}: corrige tela preta causada por backups automáticos aninhados (crescimento exponencial a cada venda). Limpa automaticamente bancos já afetados ao abrir, sem perder vendas, produtos, estoque ou backups em arquivo." \
             --draft
 
       - name: Restore release assets into an existing draft

@@ -66,6 +66,10 @@ Esta release corrige possíveis travamentos de interface em abertura de caixa, c
 
 Instalações já existentes 2.0.2 e 2.0.4 devem ser atualizadas sem desinstalar, mantendo o appId e userData. Não reinstalar versão antiga 2.0.2 como rollback: continha rotina de reset de dados quando a versão mudava. A publicação da 2.0.5 depende dos builds Windows 7/8/10, QA comercial/visual verdes e sincronização do Google Drive de clientes.
 
+## PDV Nexus 2.0.9 — correção da tela preta
+
+Backups automáticos até a 2.0.7 guardavam os backups anteriores dentro de si, crescendo exponencialmente a cada venda até o renderer estourar memória (tela preta). O processo principal agora remove esse aninhamento ao carregar e ao gravar; linhas acima de 48 MB são encolhidas no próprio SQLite antes de chegar ao JavaScript. Vendas, produtos, estoque e backups em arquivo são preservados.
+
 ## PDV Nexus 2.0.8 — hotfix de estabilidade
 
 Fila única de tarefas auxiliares após gravações canônicas, reconciliação FEFO com revisão de origem e falhas de consulta do atualizador não bloqueantes. Sem alteração de identidade, canal ou formato de dados.
