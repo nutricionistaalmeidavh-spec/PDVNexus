@@ -48,16 +48,36 @@ export async function loadProductLabelBatchContext(): Promise<ProductLabelBatchC
 }
 
 export async function reconcileProductBatchFefoFromCurrentSnapshot() {
-  const snapshotJson = await loadMainPdvSnapshot();
-  const snapshot = parseJson(snapshotJson, {}) as { extensions?: { productLabelBatchStore?: unknown } };
-  // One canonical read supplies both sales and batch metadata; only legacy
-  // installations without embedded batches need the separate migration fallback.
-  const embeddedStore = snapshot?.extensions?.productLabelBatchStore;
-  const store = embeddedStore
-    ? normalizeProductBatchStore(embeddedStore)
+  const desktop = getDesktopPdvStoreBridge();
+  if (desktop) {
+    // Compute and persist against the SAME revision. Never attach stale lot
+    // allocations to a newer sale/stock snapshot after another writer commits.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const row = await desktop.load(PDV_STORE_KEY);
+      if (!row?.snapshotJson) return;
+      const snapshot = parseJson(row.snapshotJson, {}) as Record<string, unknown>;
+      const extensions = snapshot.extensions && typeof snapshot.extensions === "object"
+        ? snapshot.extensions as Record<string, unknown> : {};
+      const store = extensions.productLabelBatchStore
+        ? normalizeProductBatchStore(extensions.productLabelBatchStore)
+        : await loadProductLabelBatchStore();
+      const result = reconcileProductBatchFefoSnapshot(snapshot, store, new Date().toISOString(), loadProductBatchPhysicalScanLedger());
+      if (!result.changed) return result;
+      try {
+        await saveMainPdvSnapshot({ ...snapshot, extensions: { ...extensions, productLabelBatchStore: result.store } }, row.revision);
+        return result;
+      } catch (error) {
+        if (!String(error).includes("REVISION_CONFLICT") || attempt === 2) throw error;
+        await new Promise<void>(resolve => setTimeout(resolve, 100));
+      }
+    }
+    return;
+  }
+  const snapshot = parseJson(await loadMainPdvSnapshot(), {}) as { extensions?: { productLabelBatchStore?: unknown } };
+  const store = snapshot.extensions?.productLabelBatchStore
+    ? normalizeProductBatchStore(snapshot.extensions.productLabelBatchStore)
     : await loadProductLabelBatchStore();
-  const ledger = loadProductBatchPhysicalScanLedger();
-  const result = reconcileProductBatchFefoSnapshot(snapshot, store, new Date().toISOString(), ledger);
+  const result = reconcileProductBatchFefoSnapshot(snapshot, store, new Date().toISOString(), loadProductBatchPhysicalScanLedger());
   if (result.changed) await saveProductLabelBatchStore(result.store);
   return result;
 }

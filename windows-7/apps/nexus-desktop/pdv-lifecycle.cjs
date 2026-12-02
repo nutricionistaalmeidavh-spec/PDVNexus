@@ -166,6 +166,8 @@ function requestBuffer(url, redirectCount = 0) {
         return;
       }
       const chunks = [];
+      response.on("error", reject);
+      response.on("aborted", () => reject(new Error("Resposta de atualização interrompida.")));
       response.on("data", (chunk) => chunks.push(chunk));
       response.on("end", () => resolve(Buffer.concat(chunks)));
     });
@@ -239,6 +241,7 @@ async function startPdvAutoUpdater({ app, dialog, channel, manifestUrl }) {
   if (!app?.isPackaged || !channel || !manifestUrl) return { status: "disabled" };
 
   const logPath = path.join(app.getPath("userData"), "pdv-updater.log");
+  let userAccepted = false;
   try {
     appendUpdaterLog(logPath, `Verificando canal ${channel} a partir da versão ${app.getVersion()}.`);
     const manifest = JSON.parse((await requestBuffer(manifestUrl)).toString("utf8"));
@@ -247,6 +250,7 @@ async function startPdvAutoUpdater({ app, dialog, channel, manifestUrl }) {
       return { status: "current", version: app.getVersion() };
     }
 
+    const artifact = selectArtifact(manifest, channel);
     const response = await dialog.showMessageBox({
       type: "info",
       title: "Atualização do PDV Nexus",
@@ -262,7 +266,7 @@ async function startPdvAutoUpdater({ app, dialog, channel, manifestUrl }) {
       return { status: "deferred", version: manifest.version };
     }
 
-    const artifact = selectArtifact(manifest, channel);
+    userAccepted = true;
     const updateDir = ensureDir(path.join(app.getPath("temp"), "pdv-nexus-updates", safeFilePart(manifest.version)));
     const installerPath = path.join(updateDir, path.basename(artifact.file));
     await downloadToFile(artifact.url, installerPath);
@@ -275,13 +279,19 @@ async function startPdvAutoUpdater({ app, dialog, channel, manifestUrl }) {
     }
 
     appendUpdaterLog(logPath, `Atualização ${manifest.version} validada em ${installerPath}.`);
-    const child = spawn(installerPath, [], { detached: true, stdio: "ignore" });
-    child.unref();
+    await new Promise((resolve, reject) => {
+      const child = spawn(installerPath, [], { detached: true, stdio: "ignore" });
+      child.once("error", reject);
+      child.once("spawn", () => { child.unref(); resolve(); });
+    });
     appendUpdaterLog(logPath, `Instalador ${manifest.version} iniciado.`);
     app.quit();
     return { status: "installing", version: manifest.version };
   } catch (error) {
     appendUpdaterLog(logPath, `Falha: ${error?.stack || error?.message || String(error)}`);
+    if (userAccepted) {
+      try { await dialog?.showMessageBox?.({ type: "error", title: "Atualização do PDV Nexus", message: "Não foi possível iniciar a atualização.", detail: "O PDV permanece aberto. Tente novamente quando não estiver atendendo.", buttons: ["OK"] }); } catch {}
+    }
     return { status: "error", error: error?.message || String(error) };
   }
 }
