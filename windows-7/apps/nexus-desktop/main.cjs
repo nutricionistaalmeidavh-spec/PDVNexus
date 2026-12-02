@@ -172,9 +172,77 @@ function saveAppStoreSnapshot(storeKey, snapshotJson) {
   return { updatedAt };
 }
 
+// --- Saneamento de backups aninhados (hotfix 2.0.9) ---
+// Até a 2.0.7, cada backup automático gravava o snapshot inteiro INCLUINDO os
+// backups anteriores (string JSON escapada dentro de string JSON). O tamanho
+// cresce exponencialmente a cada venda e, ao passar de algumas centenas de MB,
+// o renderer morre por memória ao carregar/salvar: tela preta "do nada".
+// A 2.0.8 parou de criar novos aninhados, mas os já gravados continuam no banco.
+// Aqui removemos o aninhamento na leitura e na gravação, no processo principal,
+// antes de qualquer dado chegar ao renderer.
+const PDV_MAX_BACKUP_SNAPSHOT_CHARS = 16 * 1024 * 1024;
+const PDV_MAX_EMBEDDED_BACKUPS = 30;
+
+function stripNestedPdvBackup(snapshotJson) {
+  if (typeof snapshotJson !== "string" || !snapshotJson.trim()) return null;
+  if (snapshotJson.length > PDV_MAX_BACKUP_SNAPSHOT_CHARS) return null;
+  if (!snapshotJson.includes("\"autoBackups\"")) return snapshotJson;
+  try {
+    const inner = JSON.parse(snapshotJson);
+    if (!inner || typeof inner !== "object") return null;
+    const ext = inner.extensions;
+    if (!ext || typeof ext !== "object" || !Array.isArray(ext.autoBackups) || ext.autoBackups.length === 0) return snapshotJson;
+    return JSON.stringify({ ...inner, extensions: { ...ext, autoBackups: [] } });
+  } catch {
+    return null;
+  }
+}
+
+function sanitizePdvAutoBackups(extensions) {
+  if (!extensions || typeof extensions !== "object" || !Array.isArray(extensions.autoBackups)) {
+    return { extensions, changed: false, dropped: 0 };
+  }
+  let changed = false;
+  let dropped = 0;
+  const cleaned = [];
+  for (const backup of extensions.autoBackups) {
+    if (cleaned.length >= PDV_MAX_EMBEDDED_BACKUPS) { dropped++; changed = true; continue; }
+    const snapshotJson = stripNestedPdvBackup(backup?.snapshotJson);
+    if (snapshotJson === null) { dropped++; changed = true; continue; }
+    if (snapshotJson !== backup.snapshotJson) changed = true;
+    cleaned.push({ ...backup, snapshotJson });
+  }
+  return { extensions: changed ? { ...extensions, autoBackups: cleaned } : extensions, changed, dropped };
+}
+
+function sanitizePdvStateBackups(state) {
+  if (!state || typeof state !== "object" || !state.extensions || typeof state.extensions !== "object") {
+    return { state, changed: false, dropped: 0 };
+  }
+  const result = sanitizePdvAutoBackups(state.extensions);
+  return { state: result.changed ? { ...state, extensions: result.extensions } : state, changed: result.changed, dropped: result.dropped };
+}
+// --- fim do saneamento ---
+
 function loadPdvStoreSnapshot(storeKey) {
-  const row = getDesktopStore().pdvSnapshots[String(storeKey ?? "default")];
-  return row ? { ...row, revision: Number(row.revision ?? 0) } : null;
+  const key = String(storeKey ?? "default");
+  const database = getDesktopStore();
+  const row = database.pdvSnapshots[key];
+  if (!row) return null;
+  if (typeof row.snapshotJson === "string" && row.snapshotJson.includes("\"autoBackups\"")) {
+    try {
+      const sanitized = sanitizePdvStateBackups(JSON.parse(row.snapshotJson));
+      if (sanitized.changed) {
+        const cleanedRow = { ...row, snapshotJson: JSON.stringify(sanitized.state) };
+        database.pdvSnapshots[key] = cleanedRow;
+        try { saveDesktopStore(); } catch { database.pdvSnapshots[key] = row; }
+        return { ...cleanedRow, revision: Number(cleanedRow.revision ?? 0) };
+      }
+    } catch {
+      // Snapshot ilegível segue o fluxo normal de erro do renderer.
+    }
+  }
+  return { ...row, revision: Number(row.revision ?? 0) };
 }
 
 function savePdvStoreSnapshot(storeKey, snapshotJson, expectedRevision) {
@@ -190,6 +258,7 @@ function savePdvStoreSnapshot(storeKey, snapshotJson, expectedRevision) {
   } catch {
     throw new Error("Snapshot do PDV inválido; os dados não foram gravados.");
   }
+  state = sanitizePdvStateBackups(state).state;
   const key = String(storeKey ?? "default");
   const database = getDesktopStore();
   const previous = database.pdvSnapshots[key] ?? null;
