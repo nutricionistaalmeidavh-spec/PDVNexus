@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { pdvBackgroundQueue } from "./pdvBackgroundQueue";
 import { MAX_RECEIPT_OBSERVATION_LENGTH, getSaleObservation, saveSaleObservationDraft } from "./saleObservation";
 import {
   installDesktopSaleObservationPersistence,
@@ -113,11 +114,12 @@ export function SaleObservationDecor() {
     const uninstallPrinting = installDesktopSaleObservationPrinting();
     // The sale draft is saved on change, and completed sales are reconciled
     // after a real canonical commit. No whole-store scan every 1.5 seconds.
-    const onCommit = () => { void reconcileSaleObservationsToStore(); };
-    void reconcileSaleObservationsToStore();
+    const onCommit = () => pdvBackgroundQueue.enqueue(reconcileSaleObservationsToStore);
+    onCommit();
     window.addEventListener("nexus-pdv:canonical-commit", onCommit);
     window.addEventListener("nexus-pdv:canonical-external-write", onCommit);
     return () => {
+      pdvBackgroundQueue.cancel(reconcileSaleObservationsToStore);
       window.removeEventListener("nexus-pdv:canonical-commit", onCommit);
       window.removeEventListener("nexus-pdv:canonical-external-write", onCommit);
       uninstallPrinting();
@@ -134,7 +136,7 @@ export function SaleObservationDecor() {
       note: nextNote,
       printOnReceipt: nextPrintOnReceipt
     });
-    void reconcileSaleObservationsToStore();
+    pdvBackgroundQueue.enqueue(reconcileSaleObservationsToStore);
   };
 
   if (!portalTarget) return null;

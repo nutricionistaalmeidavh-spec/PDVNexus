@@ -1,0 +1,52 @@
+name: Reproduce PDV checkout black screen
+on:
+  push:
+    branches: ["hotfix/pdv-2.0.8-checkout-stability"]
+    paths: [".github/workflows/qa-pdv-black-screen.yml", "windows-10/tools/artisys-qa/src/checkout-black-screen.mjs"]
+  pull_request:
+    branches: [main]
+    paths: [".github/workflows/qa-pdv-black-screen.yml", "windows-10/tools/artisys-qa/src/checkout-black-screen.mjs"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    if: github.event_name != 'pull_request' || github.head_ref == 'hotfix/pdv-2.0.8-checkout-stability'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [pdv-v2.0.7, hotfix]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: harness
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.version == 'hotfix' && (github.event.pull_request.head.sha || github.sha) || matrix.version }}
+          path: target
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install and build exact target
+        working-directory: target/windows-10
+        run: |
+          npm ci
+          npm run build:pdv-demo
+      - name: Install QA harness dependencies
+        working-directory: harness/windows-10/tools/artisys-qa
+        run: |
+          npm ci
+          npm install --no-save --package-lock=false pngjs@7
+      - name: Run repeated real Electron checkout with populated SQLite
+        continue-on-error: ${{ matrix.version == 'pdv-v2.0.7' }}
+        shell: pwsh
+        run: node harness/windows-10/tools/artisys-qa/src/checkout-black-screen.mjs target/windows-10 evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checkout-black-screen-${{ matrix.version }}
+          path: evidence
+          if-no-files-found: warn
