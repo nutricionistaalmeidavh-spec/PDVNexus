@@ -28,7 +28,7 @@ async function evidence(name) {
   return ratio;
 }
 async function snapshot() {
-  return page.evaluate(async key=>JSON.parse((await window.nexusDesktop.pdvStore.load(key)).snapshotJson),key);
+  return page.evaluate(async key=>(await window.nexusDesktop.pdvStore.load(key)).snapshotJson,key);
 }
 try {
   app=await electron.launch({args:[path.join(root,"apps/nexus-desktop/main.cjs"),"--user-data-dir="+profile],executablePath:path.join(root,"node_modules/electron/dist/electron.exe"),cwd:root,env:{...process.env,NEXUS_APP:"pdv-demo"},timeout:45000});
@@ -58,9 +58,10 @@ try {
     await evidence("sale-"+(i+1)+"-receipt");
     await receipt.getByText("Fechar",{exact:true}).click();
     const deadline=Date.now()+20000;
-    let state;
+    let state, raw;
     do {
-      state=await snapshot();
+      raw=await snapshot();
+      state=JSON.parse(raw);
       if(state.completedSales.length===1001+i)break;
       await page.waitForTimeout(100);
     }while(Date.now()<deadline);
@@ -68,8 +69,13 @@ try {
     assert.equal(state.catalogProducts.find(p=>p.productCode==="00101").stock,999-i,"stock decremented exactly once");
     assert.equal(new Set(state.completedSales.map(s=>s.number)).size,state.completedSales.length,"unique sales");
     await evidence("sale-"+(i+1)+"-closed");
-    results.sales.push({index:i+1,ms:Date.now()-started,sales:state.completedSales.length});
+    const backups=state.extensions.autoBackups;
+    assert.equal(backups.length,Math.min(i+1,seed.extensions.autoBackupConfig.retention),"backup remains enabled with configured retention");
+    const newest=JSON.parse(backups[0].snapshotJson);
+    assert.ok(newest.completedSales.length>=1000,"backup retains the sales history");
+    results.sales.push({index:i+1,ms:Date.now()-started,sales:state.completedSales.length,snapshotBytes:Buffer.byteLength(raw),backupBytes:Buffer.byteLength(backups[0].snapshotJson)});
     console.log("QA_SALE",JSON.stringify(results.sales.at(-1)));
+    assert.equal(newest.extensions.autoBackups?.length??0,0,"backup must not recursively embed older backups");
   }
   assert.equal(results.blackFrames.length,0,"black frame detected");
   assert.equal(results.crashes.length,0,"renderer crashed");

@@ -350,10 +350,11 @@ export function PdvDemoApp() {
   const activePaymentOptions = paymentOptions.filter((option) => option.active !== false);
   const salesHistory = useMemo(() => filterPdvSalesHistory({ sales: completedSales, cancelledSales, filters: { status: historyFilters.status, customerId: historyFilters.customerId || undefined, paymentMethod: historyFilters.paymentMethod || undefined, query: historyFilters.query || undefined } }), [completedSales, cancelledSales, historyFilters]);
   const storageStatusLabel = desktopStoreStatus.includes("Armazenamento canônico ativo") ? "Banco local ativo" : "Armazenamento local ativo";
-  const buildPdvSnapshotJson = () => JSON.stringify(createDefaultPdvLocalStore({
+  // A backup captures the PDV state, not copies of other backups.
+  const buildPdvSnapshotJson = (includeBackupHistory = true) => JSON.stringify(createDefaultPdvLocalStore({
     catalogProducts, registeredCustomers, completedSales, cashSession, paymentOptions,
     deviceConfig: { scaleBrand, barcodeMode, requestCommand, selectedPort, baudRate, manualProductCode },
-    extensions: { ...preservedPdvExtensionsRef.current, inventoryMovements, cashClosings, receiptPrinterConfig, lastReceiptText, users, currentOperatorId, auditLogs, cancelledSales, terminalConfig, tefConfig, tefTransactions, autoBackupConfig, autoBackups, storeSettings, promotionGroups, commercialLedger }
+    extensions: { ...preservedPdvExtensionsRef.current, inventoryMovements, cashClosings, receiptPrinterConfig, lastReceiptText, users, currentOperatorId, auditLogs, cancelledSales, terminalConfig, tefConfig, tefTransactions, autoBackupConfig, autoBackups: includeBackupHistory ? autoBackups : [], storeSettings, promotionGroups, commercialLedger }
   }));
 
   useEffect(() => { setRequestCommand(SCALE_REQUEST_COMMANDS[scaleBrand]); }, [scaleBrand]);
@@ -628,7 +629,7 @@ export function PdvDemoApp() {
     setRestoringBackup(true);
     try {
       if (!desktopPdvBackupBridge) throw new Error("Restauração bloqueada: não é possível garantir um backup local de segurança neste ambiente.");
-      const snapshotJson = buildPdvSnapshotJson();
+      const snapshotJson = buildPdvSnapshotJson(false);
       const safeguard = createPdvAutoBackup({
         backups: autoBackups, snapshotJson, reason: "pre-restore", createdAt: new Date().toISOString(),
         retention: Math.max(1, autoBackupConfig.retention)
@@ -791,7 +792,7 @@ export function PdvDemoApp() {
   const cancelSelectedSale = () => { const targetSale = completedSales.find((item) => item.number === cancelSaleNumber); if (!targetSale) return setLastEvent("Selecione uma venda finalizada para cancelar."); const targetCustomer = registeredCustomers.find((customer) => customer.id === targetSale.customerId) ?? fallbackCustomer; try { const authorization = authorizePdvAction({ action: "cancel-sale", operator: activeOperator, users, managerPassword: managerPasswordDraft, reason: cancelReasonDraft, createdAt: new Date().toLocaleString("pt-BR") }); const result = cancelPdvSale({ sale: targetSale, products: catalogProducts, customer: targetCustomer, reason: cancelReasonDraft, cancelledAt: new Date().toLocaleString("pt-BR"), operator: activeOperator, authorization }); setCatalogProducts(result.products); setRegisteredCustomers((current) => current.map((customer) => customer.id === result.customer.id ? result.customer : customer)); setCompletedSales((current) => current.filter((item) => item.number !== targetSale.number)); setCancelledSales((current) => [result.cancelledSale as CompletedSale, ...current]); setInventoryMovements((current) => [...result.stockMovements, ...current]); setAuditLogs((current) => [result.auditLog, ...current]); setPendingSensitiveAction(null); setLastEvent(`Venda ${targetSale.number} cancelada por ${activeOperator.name} com autorizacao de ${authorization.authorizedBy?.name ?? "gerente"}.`); setManagerPasswordDraft(""); } catch (error) { setLastEvent(error instanceof Error ? error.message : "Falha ao cancelar venda."); } };
 
   const saveTerminalConfig = () => { try { const next = configurePdvTerminal(terminalDraft); setTerminalConfig(next); setLastEvent(`${next.terminalName} configurado em modo ${next.mode}.`); } catch (error) { setLastEvent(error instanceof Error ? error.message : "Falha ao configurar multi-caixa."); } };
-  const runAutoBackup = async (reason: string) => { if (!autoBackupConfig.enabled && reason !== "manual") return; const snapshotJson = buildPdvSnapshotJson(); setAutoBackups((current) => createPdvAutoBackup({ backups: current, snapshotJson, reason, createdAt: new Date().toISOString(), retention: autoBackupConfig.retention })); if (desktopPdvBackupBridge) { const result = await desktopPdvBackupBridge.write({ snapshotJson, reason, retention: autoBackupConfig.retention }); setDesktopBackupFiles(result.files); } };
+  const runAutoBackup = async (reason: string) => { if (!autoBackupConfig.enabled && reason !== "manual") return; const snapshotJson = buildPdvSnapshotJson(false); setAutoBackups((current) => createPdvAutoBackup({ backups: current, snapshotJson, reason, createdAt: new Date().toISOString(), retention: autoBackupConfig.retention })); if (desktopPdvBackupBridge) { const result = await desktopPdvBackupBridge.write({ snapshotJson, reason, retention: autoBackupConfig.retention }); setDesktopBackupFiles(result.files); } };
   const refreshDesktopBackups = async () => { if (!desktopPdvBackupBridge) return setLastEvent("Backups em arquivo ficam disponiveis no app desktop Electron."); const result = await desktopPdvBackupBridge.list(); setDesktopBackupFiles(result.files); setLastEvent(`Pasta de backup: ${result.directory}`); };
   const loginCurrentOperator = () => {
     try {
