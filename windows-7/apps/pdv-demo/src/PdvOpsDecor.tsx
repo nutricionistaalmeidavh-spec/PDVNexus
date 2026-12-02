@@ -11,6 +11,7 @@ import {
   type PdvReportingSale
 } from "../../../packages/modules/pdv-ops/src/index";
 import { getPdvOpsRuntime } from "./saleObservationDesktop";
+import { pdvBackgroundQueue } from "./pdvBackgroundQueue";
 
 const PDV_STORE_KEY = "nexus-core:pdv-store:v1";
 type ImportKind = "products" | "customers";
@@ -148,35 +149,26 @@ export function PdvOpsDecor() {
 
   useEffect(() => {
     let active = true;
-    let refreshing = false;
-    let queued = false;
     let lastRaw: string | null | undefined;
     const refresh = async () => {
-      if (refreshing) { queued = true; return; }
-      refreshing = true;
+      if (!active) return;
       try {
-        do {
-          queued = false;
-          try {
-            const raw = await readSnapshot();
-            if (active && raw !== lastRaw) {
-              lastRaw = raw;
-              setSnapshot(parseSnapshot(raw));
-            }
-          } catch {
-            if (active) setMessage("Não foi possível ler o snapshot operacional.");
-          }
-        } while (active && queued);
-      } finally {
-        refreshing = false;
+        const raw = await readSnapshot();
+        if (active && raw !== lastRaw) {
+          lastRaw = raw;
+          setSnapshot(parseSnapshot(raw));
+        }
+      } catch {
+        if (active) setMessage("Não foi possível ler o snapshot operacional.");
       }
     };
-    const onCommit = () => { void refresh(); };
-    void refresh();
+    const onCommit = () => pdvBackgroundQueue.enqueue(refresh);
+    onCommit();
     window.addEventListener("nexus-pdv:canonical-commit", onCommit);
     window.addEventListener("nexus-pdv:canonical-external-write", onCommit);
     return () => {
       active = false;
+      pdvBackgroundQueue.cancel(refresh);
       window.removeEventListener("nexus-pdv:canonical-commit", onCommit);
       window.removeEventListener("nexus-pdv:canonical-external-write", onCommit);
     };
