@@ -43,6 +43,8 @@ jobs:
       - name: Run repeated real Electron checkout with populated SQLite
         continue-on-error: ${{ matrix.version != 'hotfix' }}
         env:
+          QA_FULL_JOURNEY: ${{ (github.head_ref || github.ref_name) == 'hotfix/pdv-legacy-backup-recovery' && '1' || '0' }}
+          QA_LEGACY_BACKUP_DEPTH: ${{ (github.head_ref || github.ref_name) == 'hotfix/pdv-legacy-backup-recovery' && '4' || '6' }}
           QA_OBSERVE_LEGACY_BASELINE: ${{ matrix.version == 'pdv-v2.0.8' && '1' || '0' }}
           QA_LEGACY_EMBEDDED_BACKUPS: ${{ (github.head_ref || github.ref_name) == 'hotfix/pdv-legacy-backup-recovery' && '1' || '0' }}
         shell: pwsh
