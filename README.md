@@ -65,3 +65,7 @@ Atualização in-place de 2.0.2, 2.0.4 e 2.0.5 para 2.0.6 deve preservar vendas,
 Esta release corrige possíveis travamentos de interface em abertura de caixa, cadastro e pesquisa de produtos. A gravação SQLite incremental atualiza apenas entidades alteradas, preservando a transação, o controle CAS/revision, o histórico e o backup de migração. A pesquisa mantém índice normalizado do catálogo e o autocompletar exibe até 8 sugestões. O atualizador solicita consentimento antes de baixar, transmite o instalador por stream e calcula o SHA-256 de modo assíncrono.
 
 Instalações já existentes 2.0.2 e 2.0.4 devem ser atualizadas sem desinstalar, mantendo o appId e userData. Não reinstalar versão antiga 2.0.2 como rollback: continha rotina de reset de dados quando a versão mudava. A publicação da 2.0.5 depende dos builds Windows 7/8/10, QA comercial/visual verdes e sincronização do Google Drive de clientes.
+
+## PDV Nexus 2.0.8 — hotfix de estabilidade
+
+Fila única de tarefas auxiliares após gravações canônicas, reconciliação FEFO com revisão de origem e falhas de consulta do atualizador não bloqueantes. Sem alteração de identidade, canal ou formato de dados.
