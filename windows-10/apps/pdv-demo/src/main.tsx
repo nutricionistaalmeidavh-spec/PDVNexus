@@ -1,5 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { AnnouncementsDecor } from "./AnnouncementsDecor";
 import { BatchPhysicalTrackingDecor } from "./BatchPhysicalTrackingDecor";
 import { CashierReferenceDecor } from "./CashierReferenceDecor";
 import { CustomerPresentationDecor } from "./CustomerPresentationDecor";
@@ -26,6 +27,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       <ProductBatchFefoSync />
       <LabelBatchTools />
       <PdvOpsDecor />
+      <AnnouncementsDecor />
       <PdvDemoApp />
     </div>
   </React.StrictMode>
