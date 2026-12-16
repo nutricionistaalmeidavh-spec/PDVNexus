@@ -233,7 +233,7 @@ jobs:
             --repo "$REPO" \
             --target "$SHA" \
             --title "PDV Nexus ${VERSION}" \
-            --notes "PDV Nexus ${VERSION}: corrige tela preta causada por backups automáticos aninhados (crescimento exponencial a cada venda). Limpa automaticamente bancos já afetados ao abrir, sem perder vendas, produtos, estoque ou backups em arquivo." \
+            --notes "PDV Nexus ${VERSION}: ícone de mensagens da ArtiSys no menu, com avisos e contato direto pelo WhatsApp. O aviso nunca abre na tela do caixa. Dados, vendas, estoque e backups são preservados." \
             --draft
 
       - name: Restore release assets into an existing draft
