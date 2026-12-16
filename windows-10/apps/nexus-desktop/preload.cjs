@@ -46,6 +46,14 @@ contextBridge.exposeInMainWorld("nexusDesktop", {
     list: () => ipcRenderer.invoke("nexus-pdv-backup:list"),
     write: (options) => ipcRenderer.invoke("nexus-pdv-backup:write", options)
   },
+  announcements: {
+    state: () => ipcRenderer.invoke("artisys:announcements:state", {}),
+    read: (ids) => ipcRenderer.invoke("artisys:announcements:read", { ids }),
+    popupShown: (id) => ipcRenderer.invoke("artisys:announcements:popup", { id }),
+    dismiss: (id) => ipcRenderer.invoke("artisys:announcements:dismiss", { id }),
+    interest: (id) => ipcRenderer.invoke("artisys:announcements:interest", { id }),
+    setOffers: (enabled) => ipcRenderer.invoke("artisys:announcements:offers", { enabled })
+  },
   printing: {
     receipt: (options) => ipcRenderer.invoke("nexus-print:receipt", options)
   }

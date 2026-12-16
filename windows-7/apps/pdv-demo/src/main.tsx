@@ -1,5 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { AnnouncementsDecor } from "./AnnouncementsDecor";
 import { BatchPhysicalTrackingDecor } from "./BatchPhysicalTrackingDecor";
 import { LabelBatchTools } from "./LabelBatchTools";
 import { PdvDemoApp } from "./PdvDemoApp";
@@ -15,6 +16,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       <ProductBatchFefoSync />
       <LabelBatchTools />
       <PdvOpsDecor />
+      <AnnouncementsDecor />
       <PdvDemoApp />
     </>
   </React.StrictMode>

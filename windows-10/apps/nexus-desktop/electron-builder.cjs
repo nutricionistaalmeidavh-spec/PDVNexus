@@ -46,6 +46,7 @@ module.exports = {
     "main.cjs",
     "pdv-lifecycle.cjs",
     "pdv-telemetry.cjs",
+    "pdv-announcements.cjs",
     "preload.cjs",
     "package.json",
     {

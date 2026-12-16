@@ -5,6 +5,7 @@ const safeStorage = electron.safeStorage || null;
 const pkg = require("./package.json");
 const { preparePdvVersionMigration, startPdvAutoUpdater } = require("./pdv-lifecycle.cjs");
 const { createPdvTelemetry } = require("./pdv-telemetry.cjs");
+const { createAnnouncementsService, registerAnnouncementsIpc } = require("./pdv-announcements.cjs");
 
 let DatabaseSync = null;
 try {
@@ -45,6 +46,25 @@ if (migrationError) {
   require("./main.cjs");
 
   if (isPdv) {
+    // Avisos da ArtiSys: a consulta manda só sistema e versão. A contagem segue a autorização
+    // de métricas já existente. O Nexus abre sem login, então a oferta não depende de perfil.
+    const announcementsOverride = String(process.env.PDV_ANNOUNCEMENTS_ENDPOINT || "").trim();
+    registerAnnouncementsIpc({
+      ipcMain: electron.ipcMain,
+      isTrustedSender: (event) => String(event.senderFrame?.url || "").startsWith("file:"),
+      isManager: () => true,
+      service: createAnnouncementsService({
+        product: "PDV_NEXUS",
+        productName: "PDV Nexus",
+        version: pkg.version,
+        endpoint: announcementsOverride || "https://pdv-artisys.sistema-artisys.workers.dev",
+        enabled: Boolean(announcementsOverride) || Boolean(pkg.pdvUpdateChannel && !process.env.CI),
+        statePath: path.join(app.getPath("userData"), "pdv-announcements.json"),
+        openExternal: (url) => electron.shell.openExternal(url),
+        canReport: () => telemetry?.status?.().enabled === true
+      })
+    });
+
     app.whenReady().then(async () => {
       try {
         telemetry = createPdvTelemetry({
