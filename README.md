@@ -66,6 +66,10 @@ Esta release corrige possíveis travamentos de interface em abertura de caixa, c
 
 Instalações já existentes 2.0.2 e 2.0.4 devem ser atualizadas sem desinstalar, mantendo o appId e userData. Não reinstalar versão antiga 2.0.2 como rollback: continha rotina de reset de dados quando a versão mudava. A publicação da 2.0.5 depende dos builds Windows 7/8/10, QA comercial/visual verdes e sincronização do Google Drive de clientes.
 
+## PDV Nexus 2.0.10 — mensagens da ArtiSys
+
+Ícone de mensagens no menu e popup de avisos publicados pela Central, com contato pelo WhatsApp. O popup não abre na tela do caixa e a falta de internet não afeta o uso. Sem alteração de identidade, canal ou formato de dados.
+
 ## PDV Nexus 2.0.9 — correção da tela preta
 
 Backups automáticos até a 2.0.7 guardavam os backups anteriores dentro de si, crescendo exponencialmente a cada venda até o renderer estourar memória (tela preta). O processo principal agora remove esse aninhamento ao carregar e ao gravar; linhas acima de 48 MB são encolhidas no próprio SQLite antes de chegar ao JavaScript. Vendas, produtos, estoque e backups em arquivo são preservados.
