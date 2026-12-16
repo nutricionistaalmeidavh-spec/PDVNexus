@@ -28,9 +28,9 @@ async function setup(t, { report = false, offline = false } = {}) {
   await once(server, "listening");
   t.after(() => server.close());
   ctx.service = createAnnouncementsService({
-    product: "PDV_NEXUS", productName: "PDV Nexus", version: "2.0.10",
+    product: "PDV_NEXUS", productName: "PDV Nexus", version: "2.0.11",
     endpoint: offline ? "http://127.0.0.1:1" : `http://127.0.0.1:${server.address().port}`,
-    statePath: path.join(dir, "avisos.json"), now: () => ctx.time, canReport: () => report,
+    statePath: path.join(dir, "avisos.json"), now: () => ctx.time, canReport: () => report, countUsage: true,
     openExternal: async (url) => { ctx.opened.push(url); },
     fetchImpl: httpFetch // mesmo caminho usado no Electron 22 do Windows 7 e 8
   });
@@ -38,10 +38,10 @@ async function setup(t, { report = false, offline = false } = {}) {
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
 
-test("avisos: consulta sem fetch envia só sistema e versão e abre um popup por semana", async (t) => {
+test("avisos: consulta sem fetch envia só sistema, versão e a marca do dia e abre um popup por semana", async (t) => {
   const c = await setup(t);
   const view = await c.service.current({ manager: true });
-  assert.deepEqual(c.requests.map((x) => x.line), ["GET /v1/announcements?product=PDV_NEXUS&version=2.0.10"]);
+  assert.deepEqual(c.requests.map((x) => x.line), ["GET /v1/announcements?product=PDV_NEXUS&version=2.0.11&first=1"]);
   assert.equal(view.popupId, id(1));
   c.service.popupShown(id(1));
   assert.equal(c.service.snapshot({ manager: true }).popupId, null);

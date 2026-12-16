@@ -66,6 +66,10 @@ Esta release corrige possíveis travamentos de interface em abertura de caixa, c
 
 Instalações já existentes 2.0.2 e 2.0.4 devem ser atualizadas sem desinstalar, mantendo o appId e userData. Não reinstalar versão antiga 2.0.2 como rollback: continha rotina de reset de dados quando a versão mudava. A publicação da 2.0.5 depende dos builds Windows 7/8/10, QA comercial/visual verdes e sincronização do Google Drive de clientes.
 
+## PDV Nexus 2.0.11 — versões em uso
+
+A primeira consulta de avisos do dia leva a marca `first=1`, para a Central contar computadores por versão sem identificar o cliente. O endereço da telemetria opcional, que exige consentimento, passa a apontar para o coletor ativo.
+
 ## PDV Nexus 2.0.10 — mensagens da ArtiSys
 
 Ícone de mensagens no menu e popup de avisos publicados pela Central, com contato pelo WhatsApp. O popup não abre na tela do caixa e a falta de internet não afeta o uso. Sem alteração de identidade, canal ou formato de dados.

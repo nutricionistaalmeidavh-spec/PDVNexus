@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": "2.0.10",
+  "version": "2.0.11",
   "manifestUrl": "https://github.com/nutricionistaalmeidavh-spec/PDVNexus/releases/latest/download/latest.json",
-  "telemetryEndpoint": "https://pdvnexus.nutricionistaalmeidavh.workers.dev",
+  "telemetryEndpoint": "https://pdvnexus.sistema-artisys.workers.dev",
   "distribution": {
     "googleDrive": {
       "rootFolderId": "1M0_SfF1h_zUqEM-Ns1HJ8ZtCMMcbHnFr",
