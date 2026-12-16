@@ -233,7 +233,7 @@ jobs:
             --repo "$REPO" \
             --target "$SHA" \
             --title "PDV Nexus ${VERSION}" \
-            --notes "PDV Nexus ${VERSION}: ícone de mensagens da ArtiSys no menu, com avisos e contato direto pelo WhatsApp. O aviso nunca abre na tela do caixa. Dados, vendas, estoque e backups são preservados." \
+            --notes "PDV Nexus ${VERSION}: ícone de mensagens da ArtiSys no menu, com avisos, dicas e contato pelo WhatsApp, e ajuste interno na contagem de versões. Dados, vendas, estoque e backups são preservados." \
             --draft
 
       - name: Restore release assets into an existing draft

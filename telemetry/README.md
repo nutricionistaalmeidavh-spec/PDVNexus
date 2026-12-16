@@ -68,7 +68,7 @@ As tabelas de telemetria ficam isoladas das tabelas de licenciamento:
 
 O endpoint de producao usado pelos instaladores e:
 
-`https://pdvnexus.nutricionistaalmeidavh.workers.dev`
+`https://pdvnexus.sistema-artisys.workers.dev`
 
 Qualquer evolucao do licenciamento no mesmo Worker deve preservar as rotas de telemetria e as tabelas `telemetry_*`; a telemetria nao le nem altera tabelas de licenca.
 
